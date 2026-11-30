@@ -89,7 +89,8 @@ produtos AS (
         CONCAT_WS(
             CHR(10) || CHR(10),
             NULLIF(ip.descricao, ''),
-            'Data de Entrega: ' || COALESCE(p.data_entrega, '-')
+            'Data de Entrega: ' || COALESCE(p.data_entrega, '-'),
+            'Descrição: ' || COALESCE(ipp.descricao, '-')
         ) AS obs_producao,
         cbm.id AS modelo_id,
         cbm.nome AS modelo_nome,
