@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.1.1...v2.2.0) (2026-11-30)
+
+
+### Funcionalidades
+
+* **sql:** adicionar descrição ao campo obs_producao na integração de orçamento ([2ddf037](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/2ddf037ab6a28ea8b4eb3ae7ec0a25537eb1db5c))
+
 ## [2.1.1](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.1.0...v2.1.1) (2026-11-24)
 
 
