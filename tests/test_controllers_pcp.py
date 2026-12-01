@@ -189,6 +189,26 @@ class TestOrcamentoPreparo(unittest.TestCase):
         _, parametros = conexao.executados[0]
         self.assertEqual(json.loads(parametros["valores_fechados_unitario"]), {"102": "12.3450"})
 
+    def test_frete_do_pageflow_vai_ao_sql(self):
+        roteador, _ = _roteador(POST=httpx.Response(200, json=_envelope_orcamento(id_requisicao=9)))
+        conexao = ConexaoFalsa(linhas=[LINHA_SQL])
+
+        HandlerPcpOrcamentoEnviar(_erp(roteador)).preparar(conexao, _item(_payload_orcamento(
+            fretes_por_origem={"102": "45.10"})))
+
+        _, parametros = conexao.executados[0]
+        self.assertEqual(json.loads(parametros["fretes_por_origem"]), {"102": "45.10"})
+
+    def test_item_sem_frete_vai_sem_frete(self):
+        # Itens enfileirados antes de 2026-12-01 (ou PageFlow anterior) não trazem o campo.
+        roteador, _ = _roteador(POST=httpx.Response(200, json=_envelope_orcamento(id_requisicao=9)))
+        conexao = ConexaoFalsa(linhas=[LINHA_SQL])
+
+        HandlerPcpOrcamentoEnviar(_erp(roteador)).preparar(conexao, _item(_payload_orcamento()))
+
+        _, parametros = conexao.executados[0]
+        self.assertIsNone(parametros["fretes_por_origem"])
+
     def test_item_sem_preco_fechado_vai_pela_lista(self):
         # Itens enfileirados antes de 2026-11-05 não trazem o campo.
         roteador, _ = _roteador(POST=httpx.Response(200, json=_envelope_orcamento(id_requisicao=9)))
@@ -279,6 +299,17 @@ class TestOrcamentoPayloadInvalido(unittest.TestCase):
         for valor in ("0", "-1", "abc", "NaN", "Infinity", None, True):
             with self.subTest(valor=valor):
                 self._falha(_payload_orcamento(valores_fechados_unitario={"101": valor}), "maior que zero")
+
+    def test_frete_que_nao_e_objeto(self):
+        self._falha(_payload_orcamento(fretes_por_origem=["1.0"]), "fretes_por_origem")
+
+    def test_frete_de_id_fora_do_orcamento(self):
+        self._falha(_payload_orcamento(fretes_por_origem={"999": "1.0"}), "fora de `ids_origem`")
+
+    def test_frete_que_nao_e_decimal_positivo(self):
+        for valor in ("0", "-1", "abc", "NaN", None, True):
+            with self.subTest(valor=valor):
+                self._falha(_payload_orcamento(fretes_por_origem={"101": valor}), "maior que zero")
 
     def test_id_que_nao_e_id(self):
         self._falha(_payload_orcamento(ids_origem=[101, "x"]), "não é id")

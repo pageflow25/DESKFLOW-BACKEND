@@ -144,7 +144,8 @@ def _complementos_json(complementos: dict):
     return json.dumps({str(id_): texto for id_, texto in complementos.items()}, ensure_ascii=False)
 
 
-def _valores_fechados_json(valores: dict):
+def _valores_por_id_json(valores: dict):
+    """`{id: valor}` como texto JSON para o SQL ler com `->>`; None quando vazio."""
     if not valores:
         return None
     return json.dumps({str(id_): str(valor) for id_, valor in valores.items()})
@@ -171,7 +172,10 @@ def montar_payload_orcamento(conn, orcamento: OrcamentoReivindicado, identifier:
         "complementos_nome_arquivo": _complementos_json(orcamento.complementos_nome_arquivo),
         # Também só do SQL Agrupado: `{"<id>": "12.3400"}` com o preço fechado
         # que o PageFlow decidiu; None = todos os pedidos pela lista do ERP.
-        "valores_fechados_unitario": _valores_fechados_json(orcamento.valores_fechados_unitario),
+        "valores_fechados_unitario": _valores_por_id_json(orcamento.valores_fechados_unitario),
+        # Também só do SQL Agrupado: `{"<id>": "33.33"}` com a parte do frete de
+        # cada pedido; None = nenhum item leva `valor_frete`.
+        "fretes_por_origem": _valores_por_id_json(orcamento.fretes_por_origem),
     }
     linhas = conn.execute(_consulta(arquivo, parametro_ids), parametros).scalars().all()
 
