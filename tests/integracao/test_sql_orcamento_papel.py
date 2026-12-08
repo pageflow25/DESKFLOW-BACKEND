@@ -55,6 +55,18 @@ def inserir_arquivo(conn, id_: int, nome: str) -> None:
                  {"id": id_, "nome": nome, "nome_formatado": nome_formatado(nome)})
 
 
+def categoria_do_titulo(conn, id_produto: int) -> str:
+    """Prefixo do título: `categoria_recopi` da categoria do produto, lido do
+    cadastro real, que pode mudar. Vazia, o segmento some (devolve o prefixo
+    já com o separador, ou "")."""
+    valor = conn.execute(text("""
+        SELECT UPPER(NULLIF(TRIM(c.categoria_recopi), ''))
+        FROM bremen_itens bi JOIN bremen_itens_categoria c ON c.id = bi.id_categoria
+        WHERE bi.id_produto = :id
+    """), {"id": id_produto}).scalar_one()
+    return f"{valor} | " if valor else ""
+
+
 COM_ARQUIVO, SEM_ARQUIVO, ORFA = "arquivo", "sem_arquivo", "orfa"
 
 # (distribuição, componente, produto, formato, tipo, substrato, gramatura, cor, origem)
@@ -213,6 +225,7 @@ class TestTurmasNumOrcamentoSo(TesteDeFila):
                                  {"d": d, "u": unidade, "q": quantidade, "t": turma})
                     conn.execute(text("INSERT INTO pedido_distribuicao_arquivos VALUES (:d, 1, 92, 1)"), {"d": d})
 
+                cat = categoria_do_titulo(conn, 35)
                 payloads = conn.execute(text(sql), {
                     "pedido_distribuicao_ids": [1, 2, 3, 4], "id_cliente": 1, "id_vendedor": 1,
                     "id_forma_pagamento": "1", "data_entrega": None, "complementos_nome_arquivo": None, "valores_fechados_unitario": None,
@@ -226,9 +239,9 @@ class TestTurmasNumOrcamentoSo(TesteDeFila):
             [(i["codigo_externo"], i["quantidade"]) for i in itens],
             [("4", 3), ("3", 7), ("1,2", 15)],
         )
-        self.assertEqual(itens[0]["titulo"], "FOLDER MATEMATICA (#1)")
-        self.assertEqual(itens[1]["titulo"], "(#1º Ano A) - FOLDER MATEMATICA - (#1)")
-        self.assertEqual(itens[2]["titulo"], "(#2º Ano B) - FOLDER MATEMATICA - (#1)")
+        self.assertEqual(itens[0]["titulo"], f"{cat}FOLDER MATEMATICA | #1")
+        self.assertEqual(itens[1]["titulo"], f"{cat}1º ANO A | FOLDER MATEMATICA | #1")
+        self.assertEqual(itens[2]["titulo"], f"{cat}2º ANO B | FOLDER MATEMATICA | #1")
 
 
 class TestComplementoDoEnvioParcial(TesteDeFila):
@@ -275,20 +288,21 @@ class TestComplementoDoEnvioParcial(TesteDeFila):
                     self.assertEqual(len(payloads), 1)
                     return [i["titulo"] for i in payloads[0]["data"]["itens"]]
 
+                cat = categoria_do_titulo(conn, 35)
                 com_complemento = titulos('{"1": "2ª remessa", "2": "2ª remessa"}')
                 sem_complemento = titulos(None)
             finally:
                 conn.rollback()
 
         self.assertEqual(com_complemento, [
-            "FOLDER MATEMATICA - 2ª REMESSA (#1)",
-            "APOSTILA PORTUGUES (#2)",
-            "(#2º Ano B) - FOLDER MATEMATICA - 2ª REMESSA - (#1)",
+            f"{cat}FOLDER MATEMATICA - 2ª REMESSA | #1",
+            f"{cat}APOSTILA PORTUGUES | #2",
+            f"{cat}2º ANO B | FOLDER MATEMATICA - 2ª REMESSA | #1",
         ])
         self.assertEqual(sem_complemento, [
-            "FOLDER MATEMATICA (#1)",
-            "APOSTILA PORTUGUES (#2)",
-            "(#2º Ano B) - FOLDER MATEMATICA - (#1)",
+            f"{cat}FOLDER MATEMATICA | #1",
+            f"{cat}APOSTILA PORTUGUES | #2",
+            f"{cat}2º ANO B | FOLDER MATEMATICA | #1",
         ])
 
 
@@ -377,6 +391,7 @@ class TestVariosMiolosNaOrdemDoItem(TesteDeFila):
                                  {"e": espec, "c": comp})
                 conn.execute(text("INSERT INTO pedido_distribuicoes VALUES (1, NULL, 1, 1, 10, NULL)"))
 
+                cat = categoria_do_titulo(conn, 316)
                 payloads = conn.execute(text(sql), {
                     "pedido_distribuicao_ids": [1], "id_cliente": 1, "id_vendedor": 1,
                     "id_forma_pagamento": "1", "data_entrega": None, "complementos_nome_arquivo": None, "valores_fechados_unitario": None,
@@ -387,4 +402,4 @@ class TestVariosMiolosNaOrdemDoItem(TesteDeFila):
         item = payloads[0]["data"]["itens"][0]
         self.assertEqual([c["id"] for c in item["componentes"]], [644, 646, 645])
         # "miolo_b" ganharia no MAX; o primeiro miolo da ordem é o Miolo 2 ("miolo_a").
-        self.assertEqual(item["titulo"], "MIOLO A (#1)")
+        self.assertEqual(item["titulo"], f"{cat}MIOLO A | #1")

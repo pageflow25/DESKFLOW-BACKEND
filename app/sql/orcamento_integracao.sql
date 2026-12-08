@@ -54,12 +54,18 @@
 --   (f) sem `identifier` e sem cabeçalho fixo: `identifier` é posto pelo
 --       payload.py e cliente/vendedor/forma vêm da requisição do PCP.
 --
--- `obs_producao` do item: a descrição do pedido do parceiro MAIS a data de
--- entrega do orçamento, no mesmo formato do orcamento_agrupado.sql
--- ('Data de Entrega: DD/MM/YYYY', separada por linha em branco). Atenção: essa
--- data é INFORMATIVA — a data que vai ao ERP como data do item é a
--- `orcamento_api_orcamentos.data_saida`, e ela vai na APROVAÇÃO, montada pelo
--- PageFlow (services/Pcp/pcpItemRetornoService.js), não aqui.
+-- `obs_producao` do item (desde 2026-12-08): um JSON SERIALIZADO EM TEXTO — o
+-- campo é string no Wingraph — no mesmo padrão do orcamento_agrupado.sql, uma
+-- chave por tabela de origem (chave nula é omitida):
+--   {"integra_pedidos": {"id", "numero_pedido", "nome_cliente", "descricao"},
+--    "integra_pedido_produtos": {"id", "nome", "sku", "descricao", "quantidade"},
+--    "catalogo_bremen_modelos": {"id", "nome"},
+--    "bremen_itens_categoria": {"categoria_recopi"}}
+-- Substituiu o texto livre (descrição do pedido + data de entrega + descrição
+-- do produto): a data de entrega não entra mais aqui. Ela era só informativa —
+-- a data do item no ERP é `orcamento_api_orcamentos.data_saida`, que vai na
+-- APROVAÇÃO, montada pelo PageFlow. O parâmetro :data_entrega continua
+-- declarado porque o payload.py sempre o manda.
 --
 -- Parâmetros: :integra_pedido_produto_ids (int[]), :id_cliente, :id_vendedor,
 -- :id_forma_pagamento, :data_entrega (texto 'DD/MM/YYYY' do orçamento, vindo
@@ -83,24 +89,44 @@ produtos AS (
         ipp.arquivo_pdf_quantidade_paginas,
         ip.id AS pedido_id,
         ip.numero_pedido,
-        -- Descrição do pedido do parceiro + a data de entrega do orçamento,
-        -- no formato do orcamento_agrupado.sql. CONCAT_WS ignora NULL, então
-        -- pedido sem descrição sai só com a data e vice-versa.
-        CONCAT_WS(
-            CHR(10) || CHR(10),
-            NULLIF(ip.descricao, ''),
-            'Data de Entrega: ' || COALESCE(p.data_entrega, '-'),
-            'Descrição: ' || COALESCE(ipp.descricao, '-')
-        ) AS obs_producao,
+        -- Texto, não objeto: o Wingraph declara `obs_producao` como string.
+        json_strip_nulls(json_build_object(
+            'integra_pedidos', json_build_object(
+                'id', ip.id,
+                'numero_pedido', ip.numero_pedido,
+                'nome_cliente', ip.nome_cliente,
+                'descricao', NULLIF(ip.descricao, '')
+            ),
+            'integra_pedido_produtos', json_build_object(
+                'id', ipp.id,
+                'nome', ipp.nome,
+                'sku', ipp.sku,
+                'descricao', NULLIF(ipp.descricao, ''),
+                'quantidade', ipp.quantidade
+            ),
+            'catalogo_bremen_modelos', json_build_object(
+                'id', cbm.id,
+                'nome', cbm.nome
+            ),
+            'bremen_itens_categoria', json_build_object(
+                'categoria_recopi', NULLIF(TRIM(cat.categoria_recopi), '')
+            )
+        ))::text AS obs_producao,
         cbm.id AS modelo_id,
         cbm.nome AS modelo_nome,
-        cbm.id_produto
+        cbm.id_produto,
+        -- Categoria do título: SÓ `categoria_recopi`; vazia, sai do título.
+        NULLIF(TRIM(cat.categoria_recopi), '') AS categoria
     FROM integra_pedido_produtos ipp
     CROSS JOIN parametros p
     JOIN integra_pedidos ip
         ON ip.id = ipp.pedido_id
     JOIN catalogo_bremen_modelos cbm
         ON cbm.id = ipp.catalogo_bremen_modelo_id
+    LEFT JOIN bremen_itens bi
+        ON bi.id_produto = cbm.id_produto
+    LEFT JOIN bremen_itens_categoria cat
+        ON cat.id = bi.id_categoria
     WHERE ipp.id = ANY (p.produto_ids)
 ),
 
@@ -198,7 +224,9 @@ itens AS (
         json_strip_nulls(
             json_build_object(
                 'id_produto', pr.id_produto,
-                'titulo', 'INTEGRA-' || pr.pedido_id || ' | ' || pr.produto_nome || ' | ' || pr.modelo_nome,
+                -- Padrão único com orcamento_agrupado.sql (2026-12-08), em MAIÚSCULAS:
+                -- "CATEGORIA | PRODUTO | MODELO | #INT-<integra_pedidos.id>".
+                'titulo', UPPER(CONCAT_WS(' | ', pr.categoria_recopi, pr.produto_nome, pr.modelo_nome, '#' || pr.pedido_id)),
                 -- (a) É por este campo que o retorno do ERP volta a cada produto.
                 'codigo_externo', pr.produto_id::text,
                 'usar_listapreco', 1,

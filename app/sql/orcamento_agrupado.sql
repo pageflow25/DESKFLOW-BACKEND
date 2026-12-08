@@ -6,7 +6,7 @@
 -- do PCP, que o PageFlow cria com todos os pedidos de um mesmo cliente/
 -- vendedor/forma de pagamento, de todas as turmas. Dentro dele, 1 item por item
 -- de carrinho E turma: soma as quantidades das unidades que pedem o mesmo item
--- na mesma turma, e o item de turma leva o nome dela na frente do título.
+-- na mesma turma, e o item de turma leva o nome dela no título.
 -- Itens sem turma vêm primeiro, depois as turmas pela ordem do nome.
 --
 -- O que vem PRONTO do PageFlow (aqui só se lê, não se decide):
@@ -212,16 +212,18 @@ itens_produto AS (
         r.especificacao_id_geral,
         pf.valor_total_fechado,
         t.nome AS nome_turma,
-        -- "(#TURMA) - NOME - COMPLEMENTO - (#form)" ou "NOME - COMPLEMENTO (#form)";
-        -- sem nome de arquivo, "Produto <id> - COMPLEMENTO".
-        COALESCE(
-            CASE
-                WHEN i.id_turma IS NOT NULL AND NULLIF(TRIM(t.nome), '') IS NOT NULL
-                THEN '(#' || TRIM(t.nome) || ') - ' || r.nome_arquivo || s.sufixo || ' - (#' || form.id || ')'
-                ELSE r.nome_arquivo || s.sufixo || ' (#' || form.id || ')'
-            END,
-            'Produto ' || r.id_produto || s.sufixo
-        ) AS titulo,
+        -- Padrão único com orcamento_integracao.sql (2026-12-08), em MAIÚSCULAS:
+        -- "CATEGORIA | TURMA | NOME - COMPLEMENTO | #form"; sem turma, sem o
+        -- segmento; sem nome de arquivo, "PRODUTO <id>". A categoria é SÓ a
+        -- `categoria_recopi` da categoria do produto (decisão do usuário): vazia,
+        -- o segmento sai do título. CONCAT_WS pula segmento nulo.
+        UPPER(CONCAT_WS(
+            ' | ',
+            NULLIF(TRIM(cat.categoria_recopi), ''),
+            CASE WHEN i.id_turma IS NOT NULL THEN NULLIF(TRIM(t.nome), '') END,
+            COALESCE(r.nome_arquivo, 'Produto ' || r.id_produto) || s.sufixo,
+            '#' || form.id
+        )) AS titulo,
         -- Texto, não objeto: o Wingraph declara `obs_producao` como string.
         json_strip_nulls(json_build_object(
             'pedido_formularios', json_build_object(
@@ -248,6 +250,8 @@ itens_produto AS (
     JOIN resumo_item r ON r.distribuicao_id = i.distribuicao_referencia
     JOIN pedido_formularios form ON form.id = i.formulario_id
     LEFT JOIN escola_turmas t ON t.id = i.id_turma
+    LEFT JOIN bremen_itens bi ON bi.id_produto = r.id_produto
+    LEFT JOIN bremen_itens_categoria cat ON cat.id = bi.id_categoria
     LEFT JOIN unidades_item ui
         ON ui.pedido_item_carrinho_id = i.pedido_item_carrinho_id
        AND ui.id_turma IS NOT DISTINCT FROM i.id_turma
