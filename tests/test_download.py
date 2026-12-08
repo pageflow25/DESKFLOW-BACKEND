@@ -63,6 +63,66 @@ class TestBaixador(unittest.TestCase):
         with self.assertRaises(ValueError):
             baixador._headers("file:///c:/segredo.pdf")
 
+    def test_token_privado_so_vai_para_o_proprio_store(self):
+        baixador = BaixadorArquivos(configuracao(), http=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200))))
+        self.assertEqual(
+            baixador._headers("https://storeabc123.private.blob.vercel-storage.com/uploads/a.pdf"),
+            {"Authorization": "Bearer vercel_blob_rw_StoreAbc123_segredo"},
+        )
+        # O público continua com o token dele, e o privado nunca vaza para outro host.
+        self.assertEqual(baixador._headers("https://abc.public.blob.vercel-storage.com/a.pdf"), {"Authorization": "Bearer blob-token"})
+        self.assertEqual(baixador._headers("https://s3.amazonaws.com/a.pdf"), {})
+        with self.assertRaises(ValueError):
+            baixador._headers("https://outrostore.private.blob.vercel-storage.com/a.pdf")
+
+    def test_url_privada_sem_token_falha_sem_repetir(self):
+        chamadas = {"n": 0}
+
+        def roteador(request):
+            chamadas["n"] += 1
+            return httpx.Response(200, content=b"%PDF-1.4")
+
+        baixador = BaixadorArquivos(
+            configuracao(BLOB_PRIVADO_READ_WRITE_TOKEN=""),
+            http=httpx.Client(transport=httpx.MockTransport(roteador)),
+            dormir=lambda s: None,
+        )
+        with tempfile.TemporaryDirectory() as pasta:
+            with self.assertRaisesRegex(ValueError, "BLOB_PRIVADO_READ_WRITE_TOKEN"):
+                baixador.baixar("https://storeabc123.private.blob.vercel-storage.com/a.pdf", os.path.join(pasta, "a.pdf"))
+        self.assertEqual(chamadas["n"], 0)
+
+    def test_baixa_do_privado_com_bearer(self):
+        vistos = []
+
+        def roteador(request):
+            vistos.append(request.headers.get("Authorization"))
+            return httpx.Response(200, content=b"%PDF-1.4 privado")
+
+        baixador = BaixadorArquivos(configuracao(), http=httpx.Client(transport=httpx.MockTransport(roteador)), dormir=lambda s: None)
+        with tempfile.TemporaryDirectory() as pasta:
+            destino = os.path.join(pasta, "a.pdf")
+            self.assertGreater(baixador.baixar("https://storeabc123.private.blob.vercel-storage.com/a.pdf", destino), 0)
+            self.assertTrue(os.path.exists(destino))
+        self.assertEqual(vistos, ["Bearer vercel_blob_rw_StoreAbc123_segredo"])
+
+    def test_op_com_url_privada_sem_token_vira_erro_do_arquivo(self):
+        baixador = BaixadorArquivos(
+            configuracao(BLOB_PRIVADO_READ_WRITE_TOKEN=""),
+            http=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"%PDF-1.4"))),
+            dormir=lambda s: None,
+        )
+        with tempfile.TemporaryDirectory() as base:
+            total, erros, linhas = baixar_arquivos_das_ops(baixador, base, [
+                linha(7, 1, 10, "privado.pdf", "https://storeabc123.private.blob.vercel-storage.com/10.pdf"),
+                linha(7, 2, 11, "publico.pdf"),
+            ])
+        # O arquivo público da mesma OP continua sendo baixado.
+        self.assertEqual(total, 1)
+        self.assertEqual(len(erros), 1)
+        self.assertIn("BLOB_PRIVADO_READ_WRITE_TOKEN", erros[0])
+        self.assertEqual([l["arquivo_pdf_id"] for l in linhas], [11])
+
     def test_arquivo_vazio_e_repetido_e_falha(self):
         chamadas = {"n": 0}
 
