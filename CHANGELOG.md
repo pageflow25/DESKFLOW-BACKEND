@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.1](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.3.0...v2.3.1) (2026-12-08)
+
+
+### Correções
+
+* Arrumando variavel da categoria_recopi. ([97136e2](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/97136e2826ccc82ceb6b3c3b2aeafbbefdbda1bb))
+* Arrumando variavel da categoria_recopi. ([1965888](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/19658881ce601274d87da889f252dd034b65e436))
+
 ## [2.3.0](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.2.0...v2.3.0) (2026-12-08)
 
 
