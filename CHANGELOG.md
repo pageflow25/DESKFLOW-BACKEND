@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.2](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.3.1...v2.3.2) (2026-12-08)
+
+
+### Correções
+
+* ajustar formatação do título nos orçamentos para incluir parênteses ([a75d536](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/a75d53630ba097f86c513d14c4c458ab2910fbd5))
+* **sql:** usar pr.categoria no título do orçamento de integração ([a8d408e](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/a8d408e7e708f909333a5093ab99217d5853ccd0))
+
 ## [2.3.1](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.3.0...v2.3.1) (2026-12-08)
 
 
