@@ -245,7 +245,7 @@ itens_produto AS (
             NULLIF(TRIM(cat.categoria_recopi), ''),
             CASE WHEN i.id_turma IS NOT NULL THEN NULLIF(TRIM(t.nome), '') END,
             COALESCE(r.nome_arquivo, 'Produto ' || r.id_produto) || s.sufixo,
-            '#' || form.id
+            '(#' || form.id || ')'
         )) AS titulo,
         -- Texto, não objeto: o Wingraph declara `obs_producao` como string.
         json_strip_nulls(json_build_object(
