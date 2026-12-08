@@ -73,6 +73,12 @@ class OrcamentoReivindicado:
     # Agrupado multiplica pela quantidade e manda `usar_listapreco = 0` +
     # `valor_total_final`. Vazio = tudo pela lista de preço do ERP.
     valores_fechados_unitario: dict = field(default_factory=dict)
+    # Desde 2026-12-01, só na origem escola: `{id do pedido: "33.33"}` com a parte
+    # do frete da Calculadora que cada pedido leva (quem divide é o PageFlow, que
+    # grava em `orcamento_api_itens.valor_frete`). O SQL Agrupado soma por item e
+    # manda `valor_frete`; com preço fechado, soma também ao `valor_total_final`,
+    # porque o Bremen desconta o frete de dentro dele. Vazio = sem frete.
+    fretes_por_origem: dict = field(default_factory=dict)
 
     @property
     def ids_origem(self) -> list:
@@ -104,7 +110,8 @@ def carregar_orcamento(conn, orcamento_id: int) -> Optional[OrcamentoReivindicad
     # colunas preenchida, então cada lista sai com os ids que lhe cabem.
     itens = conn.execute(text("""
         SELECT pedido_distribuicao_id, integra_pedido_produto_id, complemento_nome_arquivo,
-               valor_fechado_unitario::text AS valor_fechado_unitario
+               valor_fechado_unitario::text AS valor_fechado_unitario,
+               valor_frete::text AS valor_frete
           FROM orcamento_api_itens
          WHERE orcamento_api_orcamento_id = :id
          ORDER BY pedido_distribuicao_id NULLS LAST, integra_pedido_produto_id NULLS LAST
@@ -124,6 +131,11 @@ def carregar_orcamento(conn, orcamento_id: int) -> Optional[OrcamentoReivindicad
         for item in itens
         if item["pedido_distribuicao_id"] is not None and item["valor_fechado_unitario"] is not None
     }
+    fretes = {
+        item["pedido_distribuicao_id"]: item["valor_frete"]
+        for item in itens
+        if item["pedido_distribuicao_id"] is not None and item["valor_frete"] is not None
+    }
 
     return OrcamentoReivindicado(
         id=linha["id"],
@@ -140,6 +152,7 @@ def carregar_orcamento(conn, orcamento_id: int) -> Optional[OrcamentoReivindicad
         data_entrega=linha["data_entrega"],
         complementos_nome_arquivo=complementos,
         valores_fechados_unitario=valores_fechados,
+        fretes_por_origem=fretes,
     )
 
 

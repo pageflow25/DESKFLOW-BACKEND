@@ -19,7 +19,10 @@
 --   - o preço fechado da Calculadora (:valores_fechados_unitario): o PageFlow
 --     decide no envio quais pedidos vão com ele e grava o unitário em
 --     orcamento_api_itens.valor_fechado_unitario; aqui só se multiplica pela
---     quantidade e se soma no item.
+--     quantidade e se soma no item;
+--   - a parte do frete da Calculadora de cada pedido (:fretes_por_origem): o
+--     PageFlow divide o frete do orçamento entre os pedidos e grava em
+--     orcamento_api_itens.valor_frete; aqui só se soma no item.
 -- O histórico de cada regra está no git log deste arquivo.
 --
 -- `obs_producao` do item (desde 2026-11-23): um JSON SERIALIZADO EM TEXTO — o
@@ -39,7 +42,9 @@
 -- :id_forma_pagamento, :complementos_nome_arquivo (texto JSON
 -- {"<id do pedido>": "complemento"}; NULL sem envio parcial),
 -- :valores_fechados_unitario (texto JSON {"<id do pedido>": "12.3400"}; NULL ou
--- sem o id = o pedido vai pela lista de preço do ERP). Devolve 1 linha
+-- sem o id = o pedido vai pela lista de preço do ERP), :fretes_por_origem
+-- (texto JSON {"<id do pedido>": "33.33"}; NULL ou sem o id = sem frete).
+-- Devolve 1 linha
 -- (o orçamento inteiro) ou nenhuma, quando nenhum item pôde ser montado.
 
 WITH parametros AS (
@@ -49,7 +54,8 @@ WITH parametros AS (
         CAST(:id_vendedor AS int) AS id_vendedor,
         CAST(:id_forma_pagamento AS text) AS id_forma_pagamento,
         CAST(:complementos_nome_arquivo AS jsonb) AS complementos_nome_arquivo,
-        CAST(:valores_fechados_unitario AS jsonb) AS valores_fechados_unitario
+        CAST(:valores_fechados_unitario AS jsonb) AS valores_fechados_unitario,
+        CAST(:fretes_por_origem AS jsonb) AS fretes_por_origem
 ),
 
 -- 1 linha por pedido: um item de carrinho entregue a uma unidade/turma.
@@ -188,6 +194,22 @@ precos_fechados AS (
     HAVING BOOL_AND(p.valores_fechados_unitario ->> d.distribuicao_id::text IS NOT NULL)
 ),
 
+-- Frete da Calculadora por item: a soma das partes dos pedidos do item
+-- (:fretes_por_origem, já dividida pelo PageFlow). Vai em `valor_frete`, que o
+-- Bremen trata como o frete da LINHA (não da unidade) e soma ao total; com
+-- preço fechado o `valor_total_final` já tem de incluí-lo, porque o Bremen o
+-- desconta de lá (conferido na API de teste em 2026-12-01).
+fretes_item AS (
+    SELECT
+        d.pedido_item_carrinho_id,
+        d.id_turma,
+        SUM((p.fretes_por_origem ->> d.distribuicao_id::text)::numeric) AS valor_frete
+    FROM distribuicoes d
+    CROSS JOIN parametros p
+    WHERE p.fretes_por_origem ->> d.distribuicao_id::text IS NOT NULL
+    GROUP BY d.pedido_item_carrinho_id, d.id_turma
+),
+
 -- Unidades de cada item, para o `obs_producao`. Item de turma tem uma só (a
 -- turma é de uma unidade); item sem turma junta as unidades que pediram.
 unidades_item AS (
@@ -211,6 +233,7 @@ itens_produto AS (
         r.id_produto,
         r.especificacao_id_geral,
         pf.valor_total_fechado,
+        fi.valor_frete,
         t.nome AS nome_turma,
         -- Padrão único com orcamento_integracao.sql (2026-12-08), em MAIÚSCULAS:
         -- "CATEGORIA | TURMA | NOME - COMPLEMENTO | #form"; sem turma, sem o
@@ -258,6 +281,9 @@ itens_produto AS (
     LEFT JOIN precos_fechados pf
         ON pf.pedido_item_carrinho_id = i.pedido_item_carrinho_id
        AND pf.id_turma IS NOT DISTINCT FROM i.id_turma
+    LEFT JOIN fretes_item fi
+        ON fi.pedido_item_carrinho_id = i.pedido_item_carrinho_id
+       AND fi.id_turma IS NOT DISTINCT FROM i.id_turma
 ),
 
 -- Resposta de cada pergunta (de componente ou geral) nas especificações usadas.
@@ -325,7 +351,9 @@ SELECT json_strip_nulls(json_build_object(
                     'quantidade', ip.quantidade_total,
                     -- Com preço fechado, vai ele e a lista do ERP não é usada.
                     'usar_listapreco', CASE WHEN ip.valor_total_fechado IS NULL THEN 1 ELSE 0 END,
-                    'valor_total_final', ip.valor_total_fechado,
+                    -- Com preço fechado, o total da linha JÁ COM o frete.
+                    'valor_total_final', ip.valor_total_fechado + COALESCE(ip.valor_frete, 0),
+                    'valor_frete', ip.valor_frete,
                     'manter_estrutura_mod_produto', 1,
                     -- Um componente, um objeto, da especificação DELE. Chave nula
                     -- some no json_strip_nulls e o Bremen completa pelo modelo
