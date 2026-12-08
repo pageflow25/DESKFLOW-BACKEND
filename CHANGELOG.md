@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.0](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.2.0...v2.3.0) (2026-12-08)
+
+
+### Funcionalidades
+
+* **pcp:** envia o frete da Calculadora no orçamento do Wingraph ([90d2af4](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/90d2af4ec7beb16d87be58af6993070ee459991a))
+* **sql:** atualizar estrutura de obs_producao para JSON e ajustar título com categoria ([fa4a4c8](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/fa4a4c8862e657e76f56c2f34a60c482183afd7c))
+
 ## [2.2.0](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.1.1...v2.2.0) (2026-11-30)
 
 
