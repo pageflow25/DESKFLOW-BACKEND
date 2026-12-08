@@ -225,8 +225,8 @@ itens AS (
             json_build_object(
                 'id_produto', pr.id_produto,
                 -- Padrão único com orcamento_agrupado.sql (2026-12-08), em MAIÚSCULAS:
-                -- "CATEGORIA | PRODUTO | MODELO | #INT-<integra_pedidos.id>".
-                'titulo', UPPER(CONCAT_WS(' | ', pr.categoria_recopi, pr.produto_nome, pr.modelo_nome, '(#' || pr.pedido_id  || ')')),
+                -- "CATEGORIA | PRODUTO | MODELO | (#<integra_pedidos.id>)".
+                'titulo', UPPER(CONCAT_WS(' | ', pr.categoria, pr.produto_nome, pr.modelo_nome, '(#' || pr.pedido_id || ')')),
                 -- (a) É por este campo que o retorno do ERP volta a cada produto.
                 'codigo_externo', pr.produto_id::text,
                 'usar_listapreco', 1,
