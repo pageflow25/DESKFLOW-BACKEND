@@ -184,6 +184,24 @@ class TestComplementoDoEnvioParcial(unittest.TestCase):
         self.assertIn("valores_fechados_unitario", conn.parametros)
         self.assertIsNone(conn.parametros["valores_fechados_unitario"])
 
+    def test_frete_vai_ao_sql_como_json_de_texto_decimal(self):
+        conn = ConexaoFalsa([corpo_sql("1,2,3")])
+        montar_payload_orcamento(conn, orcamento(fretes_por_origem={1: "33.33", 2: "66.67"}), "PageFlow")
+        self.assertEqual(json.loads(conn.parametros["fretes_por_origem"]), {"1": "33.33", "2": "66.67"})
+
+    def test_sem_frete_o_parametro_vai_nulo(self):
+        conn = ConexaoFalsa([corpo_sql("1,2,3")])
+        montar_payload_orcamento(conn, orcamento(), "PageFlow")
+        self.assertIn("fretes_por_origem", conn.parametros)
+        self.assertIsNone(conn.parametros["fretes_por_origem"])
+
+    def test_o_sql_manda_o_frete_e_o_soma_ao_total_fechado(self):
+        corpo = self._corpo()
+        self.assertIn("CAST(:fretes_por_origem AS jsonb)", corpo)
+        self.assertIn("'valor_frete', ip.valor_frete", corpo)
+        # O Bremen desconta o frete do `valor_total_final` (API de teste, 2026-12-01).
+        self.assertIn("'valor_total_final', ip.valor_total_fechado + COALESCE(ip.valor_frete, 0)", corpo)
+
     def test_o_sql_le_o_preco_fechado_do_parametro_e_nao_decide_mais(self):
         corpo = self._corpo()
         self.assertIn("CAST(:valores_fechados_unitario AS jsonb)", corpo)
@@ -195,10 +213,9 @@ class TestComplementoDoEnvioParcial(unittest.TestCase):
     def test_o_sql_declara_o_parametro_e_o_poe_no_titulo(self):
         corpo = self._corpo()
         self.assertIn("CAST(:complementos_nome_arquivo AS jsonb)", corpo)
-        # Montado uma vez e usado nas duas formas de título (com e sem turma) e
-        # no nome de reserva.
+        # Montado uma vez e usado no segmento do nome (arquivo ou reserva).
         self.assertIn("COALESCE(' - ' || i.complemento_nome_arquivo, '') AS sufixo", corpo)
-        self.assertEqual(corpo.count("|| s.sufixo"), 3)
+        self.assertEqual(corpo.count("|| s.sufixo"), 1)
 
 
 if __name__ == "__main__":

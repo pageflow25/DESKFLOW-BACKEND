@@ -29,10 +29,11 @@ SQL_DIR = pathlib.Path(__file__).resolve().parents[2] / "app" / "sql"
 
 TABELAS_TEMP = """
 CREATE TEMP TABLE pedido_formularios (id int, observacoes text, data_entrega date, titulo text,
-                                      criado_em timestamptz, usuario_id int, formulario_orcamento_id int);
+                                      criado_em timestamptz, usuario_id int, formulario_orcamento_id int,
+                                      nome text, email text);
 CREATE TEMP TABLE pedido_distribuicoes (id int, unidade_escolar_id int, formulario_id int,
                                         pedido_item_carrinho_id int, quantidade int, id_turma int);
-CREATE TEMP TABLE pedido_arquivos_pdf (id int, nome text, paginas int, nome_formatado text);
+CREATE TEMP TABLE pedido_arquivos_pdf (id int, nome text, paginas int, nome_formatado text, arquivo text);
 CREATE TEMP TABLE pedido_distribuicao_arquivos (distribuicao_material_id int, arquivo_pdf_id int,
                                                 id_componente int, especificacao_form_id int);
 CREATE TEMP TABLE pedido_especificacoes (id int, id_produto int, id_componente int, corfrente int,
@@ -53,6 +54,18 @@ def nome_formatado(nome: str) -> str:
 def inserir_arquivo(conn, id_: int, nome: str) -> None:
     conn.execute(text("INSERT INTO pedido_arquivos_pdf VALUES (:id, :nome, 4, :nome_formatado)"),
                  {"id": id_, "nome": nome, "nome_formatado": nome_formatado(nome)})
+
+
+def categoria_do_titulo(conn, id_produto: int) -> str:
+    """Prefixo do título: `categoria_recopi` da categoria do produto, lido do
+    cadastro real, que pode mudar. Vazia, o segmento some (devolve o prefixo
+    já com o separador, ou "")."""
+    valor = conn.execute(text("""
+        SELECT UPPER(NULLIF(TRIM(c.categoria_recopi), ''))
+        FROM bremen_itens bi JOIN bremen_itens_categoria c ON c.id = bi.id_categoria
+        WHERE bi.id_produto = :id
+    """), {"id": id_produto}).scalar_one()
+    return f"{valor} | " if valor else ""
 
 
 COM_ARQUIVO, SEM_ARQUIVO, ORFA = "arquivo", "sem_arquivo", "orfa"
@@ -132,7 +145,7 @@ class TestComponentesPorEspecificacaoNoOrcamento(TesteDeFila):
                 for d in distribuicoes:
                     payloads = conn.execute(text(sql), {
                         "pedido_distribuicao_ids": [d], "id_cliente": 1, "id_vendedor": 1,
-                        "id_forma_pagamento": "1", "data_entrega": None, "complementos_nome_arquivo": None, "valores_fechados_unitario": None,
+                        "id_forma_pagamento": "1", "data_entrega": None, "complementos_nome_arquivo": None, "valores_fechados_unitario": None, "fretes_por_origem": None,
                     }).scalars().all()
                     self.assertEqual(len(payloads), 1, f"{arquivo}: distribuição {d}")
                     componentes = payloads[0]["data"]["itens"][0]["componentes"]
@@ -213,9 +226,10 @@ class TestTurmasNumOrcamentoSo(TesteDeFila):
                                  {"d": d, "u": unidade, "q": quantidade, "t": turma})
                     conn.execute(text("INSERT INTO pedido_distribuicao_arquivos VALUES (:d, 1, 92, 1)"), {"d": d})
 
+                cat = categoria_do_titulo(conn, 35)
                 payloads = conn.execute(text(sql), {
                     "pedido_distribuicao_ids": [1, 2, 3, 4], "id_cliente": 1, "id_vendedor": 1,
-                    "id_forma_pagamento": "1", "data_entrega": None, "complementos_nome_arquivo": None, "valores_fechados_unitario": None,
+                    "id_forma_pagamento": "1", "data_entrega": None, "complementos_nome_arquivo": None, "valores_fechados_unitario": None, "fretes_por_origem": None,
                 }).scalars().all()
             finally:
                 conn.rollback()
@@ -226,9 +240,9 @@ class TestTurmasNumOrcamentoSo(TesteDeFila):
             [(i["codigo_externo"], i["quantidade"]) for i in itens],
             [("4", 3), ("3", 7), ("1,2", 15)],
         )
-        self.assertEqual(itens[0]["titulo"], "FOLDER MATEMATICA (#1)")
-        self.assertEqual(itens[1]["titulo"], "(#1º Ano A) - FOLDER MATEMATICA - (#1)")
-        self.assertEqual(itens[2]["titulo"], "(#2º Ano B) - FOLDER MATEMATICA - (#1)")
+        self.assertEqual(itens[0]["titulo"], f"{cat}FOLDER MATEMATICA | #1")
+        self.assertEqual(itens[1]["titulo"], f"{cat}1º ANO A | FOLDER MATEMATICA | #1")
+        self.assertEqual(itens[2]["titulo"], f"{cat}2º ANO B | FOLDER MATEMATICA | #1")
 
 
 class TestComplementoDoEnvioParcial(TesteDeFila):
@@ -270,25 +284,26 @@ class TestComplementoDoEnvioParcial(TesteDeFila):
                     payloads = conn.execute(text(sql), {
                         "pedido_distribuicao_ids": [1, 2, 3], "id_cliente": 1, "id_vendedor": 1,
                         "id_forma_pagamento": "1", "data_entrega": None,
-                        "complementos_nome_arquivo": complementos, "valores_fechados_unitario": None,
+                        "complementos_nome_arquivo": complementos, "valores_fechados_unitario": None, "fretes_por_origem": None,
                     }).scalars().all()
                     self.assertEqual(len(payloads), 1)
                     return [i["titulo"] for i in payloads[0]["data"]["itens"]]
 
+                cat = categoria_do_titulo(conn, 35)
                 com_complemento = titulos('{"1": "2ª remessa", "2": "2ª remessa"}')
                 sem_complemento = titulos(None)
             finally:
                 conn.rollback()
 
         self.assertEqual(com_complemento, [
-            "FOLDER MATEMATICA - 2ª REMESSA (#1)",
-            "APOSTILA PORTUGUES (#2)",
-            "(#2º Ano B) - FOLDER MATEMATICA - 2ª REMESSA - (#1)",
+            f"{cat}FOLDER MATEMATICA - 2ª REMESSA | #1",
+            f"{cat}APOSTILA PORTUGUES | #2",
+            f"{cat}2º ANO B | FOLDER MATEMATICA - 2ª REMESSA | #1",
         ])
         self.assertEqual(sem_complemento, [
-            "FOLDER MATEMATICA (#1)",
-            "APOSTILA PORTUGUES (#2)",
-            "(#2º Ano B) - FOLDER MATEMATICA - (#1)",
+            f"{cat}FOLDER MATEMATICA | #1",
+            f"{cat}APOSTILA PORTUGUES | #2",
+            f"{cat}2º ANO B | FOLDER MATEMATICA | #1",
         ])
 
 
@@ -324,28 +339,35 @@ class TestPrecoFechadoDoPageFlow(TesteDeFila):
                     conn.execute(text("INSERT INTO pedido_distribuicao_arquivos VALUES (:d, :c, 92, :c)"),
                                  {"d": d, "c": carrinho})
 
-                def precos(valores):
+                def precos(valores, fretes=None):
                     payloads = conn.execute(text(sql), {
                         "pedido_distribuicao_ids": [1, 3, 4], "id_cliente": 1, "id_vendedor": 1,
                         "id_forma_pagamento": "1", "data_entrega": None,
-                        "complementos_nome_arquivo": None, "valores_fechados_unitario": valores,
+                        "complementos_nome_arquivo": None, "valores_fechados_unitario": valores, "fretes_por_origem": fretes,
                     }).scalars().all()
                     self.assertEqual(len(payloads), 1)
                     return {
-                        i["codigo_externo"]: (i["usar_listapreco"], i.get("valor_total_final"))
+                        i["codigo_externo"]: (i["usar_listapreco"], i.get("valor_total_final"), i.get("valor_frete"))
                         for i in payloads[0]["data"]["itens"]
                     }
 
                 todos = precos('{"1": "2.0000", "4": "3.5000", "3": "1.1000"}')
                 falta_um = precos('{"1": "2.0000", "3": "1.1000"}')
                 nenhum = precos(None)
+                # Frete (2026-12-01): partes dos pedidos somadas por item; com preço
+                # fechado o total da linha já leva o frete, pela lista só o `valor_frete`.
+                com_frete = precos('{"1": "2.0000", "4": "3.5000", "3": "1.1000"}', '{"1": "10.00", "4": "5.50"}')
+                frete_na_lista = precos(None, '{"3": "7.25"}')
             finally:
                 conn.rollback()
 
         # 2 × 5 + 3,5 × 3 = 20,5; 1,1 × 10 = 11.
-        self.assertEqual(todos, {"1,4": (0, 20.5), "3": (0, 11.0)})
-        self.assertEqual(falta_um, {"1,4": (1, None), "3": (0, 11.0)})
-        self.assertEqual(nenhum, {"1,4": (1, None), "3": (1, None)})
+        self.assertEqual(todos, {"1,4": (0, 20.5, None), "3": (0, 11.0, None)})
+        self.assertEqual(falta_um, {"1,4": (1, None, None), "3": (0, 11.0, None)})
+        self.assertEqual(nenhum, {"1,4": (1, None, None), "3": (1, None, None)})
+        # 20,5 + (10 + 5,5) = 36; o item "3" não tem frete e fica igual.
+        self.assertEqual(com_frete, {"1,4": (0, 36.0, 15.5), "3": (0, 11.0, None)})
+        self.assertEqual(frete_na_lista, {"1,4": (1, None, None), "3": (1, None, 7.25)})
 
 
 class TestVariosMiolosNaOrdemDoItem(TesteDeFila):
@@ -377,9 +399,10 @@ class TestVariosMiolosNaOrdemDoItem(TesteDeFila):
                                  {"e": espec, "c": comp})
                 conn.execute(text("INSERT INTO pedido_distribuicoes VALUES (1, NULL, 1, 1, 10, NULL)"))
 
+                cat = categoria_do_titulo(conn, 316)
                 payloads = conn.execute(text(sql), {
                     "pedido_distribuicao_ids": [1], "id_cliente": 1, "id_vendedor": 1,
-                    "id_forma_pagamento": "1", "data_entrega": None, "complementos_nome_arquivo": None, "valores_fechados_unitario": None,
+                    "id_forma_pagamento": "1", "data_entrega": None, "complementos_nome_arquivo": None, "valores_fechados_unitario": None, "fretes_por_origem": None,
                 }).scalars().all()
             finally:
                 conn.rollback()
@@ -387,4 +410,4 @@ class TestVariosMiolosNaOrdemDoItem(TesteDeFila):
         item = payloads[0]["data"]["itens"][0]
         self.assertEqual([c["id"] for c in item["componentes"]], [644, 646, 645])
         # "miolo_b" ganharia no MAX; o primeiro miolo da ordem é o Miolo 2 ("miolo_a").
-        self.assertEqual(item["titulo"], "MIOLO A (#1)")
+        self.assertEqual(item["titulo"], f"{cat}MIOLO A | #1")

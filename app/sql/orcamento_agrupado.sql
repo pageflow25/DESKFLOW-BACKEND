@@ -6,7 +6,7 @@
 -- do PCP, que o PageFlow cria com todos os pedidos de um mesmo cliente/
 -- vendedor/forma de pagamento, de todas as turmas. Dentro dele, 1 item por item
 -- de carrinho E turma: soma as quantidades das unidades que pedem o mesmo item
--- na mesma turma, e o item de turma leva o nome dela na frente do título.
+-- na mesma turma, e o item de turma leva o nome dela no título.
 -- Itens sem turma vêm primeiro, depois as turmas pela ordem do nome.
 --
 -- O que vem PRONTO do PageFlow (aqui só se lê, não se decide):
@@ -19,7 +19,10 @@
 --   - o preço fechado da Calculadora (:valores_fechados_unitario): o PageFlow
 --     decide no envio quais pedidos vão com ele e grava o unitário em
 --     orcamento_api_itens.valor_fechado_unitario; aqui só se multiplica pela
---     quantidade e se soma no item.
+--     quantidade e se soma no item;
+--   - a parte do frete da Calculadora de cada pedido (:fretes_por_origem): o
+--     PageFlow divide o frete do orçamento entre os pedidos e grava em
+--     orcamento_api_itens.valor_frete; aqui só se soma no item.
 -- O histórico de cada regra está no git log deste arquivo.
 --
 -- `obs_producao` do item (desde 2026-11-23): um JSON SERIALIZADO EM TEXTO — o
@@ -39,7 +42,9 @@
 -- :id_forma_pagamento, :complementos_nome_arquivo (texto JSON
 -- {"<id do pedido>": "complemento"}; NULL sem envio parcial),
 -- :valores_fechados_unitario (texto JSON {"<id do pedido>": "12.3400"}; NULL ou
--- sem o id = o pedido vai pela lista de preço do ERP). Devolve 1 linha
+-- sem o id = o pedido vai pela lista de preço do ERP), :fretes_por_origem
+-- (texto JSON {"<id do pedido>": "33.33"}; NULL ou sem o id = sem frete).
+-- Devolve 1 linha
 -- (o orçamento inteiro) ou nenhuma, quando nenhum item pôde ser montado.
 
 WITH parametros AS (
@@ -49,7 +54,8 @@ WITH parametros AS (
         CAST(:id_vendedor AS int) AS id_vendedor,
         CAST(:id_forma_pagamento AS text) AS id_forma_pagamento,
         CAST(:complementos_nome_arquivo AS jsonb) AS complementos_nome_arquivo,
-        CAST(:valores_fechados_unitario AS jsonb) AS valores_fechados_unitario
+        CAST(:valores_fechados_unitario AS jsonb) AS valores_fechados_unitario,
+        CAST(:fretes_por_origem AS jsonb) AS fretes_por_origem
 ),
 
 -- 1 linha por pedido: um item de carrinho entregue a uma unidade/turma.
@@ -188,6 +194,22 @@ precos_fechados AS (
     HAVING BOOL_AND(p.valores_fechados_unitario ->> d.distribuicao_id::text IS NOT NULL)
 ),
 
+-- Frete da Calculadora por item: a soma das partes dos pedidos do item
+-- (:fretes_por_origem, já dividida pelo PageFlow). Vai em `valor_frete`, que o
+-- Bremen trata como o frete da LINHA (não da unidade) e soma ao total; com
+-- preço fechado o `valor_total_final` já tem de incluí-lo, porque o Bremen o
+-- desconta de lá (conferido na API de teste em 2026-12-01).
+fretes_item AS (
+    SELECT
+        d.pedido_item_carrinho_id,
+        d.id_turma,
+        SUM((p.fretes_por_origem ->> d.distribuicao_id::text)::numeric) AS valor_frete
+    FROM distribuicoes d
+    CROSS JOIN parametros p
+    WHERE p.fretes_por_origem ->> d.distribuicao_id::text IS NOT NULL
+    GROUP BY d.pedido_item_carrinho_id, d.id_turma
+),
+
 -- Unidades de cada item, para o `obs_producao`. Item de turma tem uma só (a
 -- turma é de uma unidade); item sem turma junta as unidades que pediram.
 unidades_item AS (
@@ -211,17 +233,20 @@ itens_produto AS (
         r.id_produto,
         r.especificacao_id_geral,
         pf.valor_total_fechado,
+        fi.valor_frete,
         t.nome AS nome_turma,
-        -- "(#TURMA) - NOME - COMPLEMENTO - (#form)" ou "NOME - COMPLEMENTO (#form)";
-        -- sem nome de arquivo, "Produto <id> - COMPLEMENTO".
-        COALESCE(
-            CASE
-                WHEN i.id_turma IS NOT NULL AND NULLIF(TRIM(t.nome), '') IS NOT NULL
-                THEN '(#' || TRIM(t.nome) || ') - ' || r.nome_arquivo || s.sufixo || ' - (#' || form.id || ')'
-                ELSE r.nome_arquivo || s.sufixo || ' (#' || form.id || ')'
-            END,
-            'Produto ' || r.id_produto || s.sufixo
-        ) AS titulo,
+        -- Padrão único com orcamento_integracao.sql (2026-12-08), em MAIÚSCULAS:
+        -- "CATEGORIA | TURMA | NOME - COMPLEMENTO | #form"; sem turma, sem o
+        -- segmento; sem nome de arquivo, "PRODUTO <id>". A categoria é SÓ a
+        -- `categoria_recopi` da categoria do produto (decisão do usuário): vazia,
+        -- o segmento sai do título. CONCAT_WS pula segmento nulo.
+        UPPER(CONCAT_WS(
+            ' | ',
+            NULLIF(TRIM(cat.categoria_recopi), ''),
+            CASE WHEN i.id_turma IS NOT NULL THEN NULLIF(TRIM(t.nome), '') END,
+            COALESCE(r.nome_arquivo, 'Produto ' || r.id_produto) || s.sufixo,
+            '#' || form.id
+        )) AS titulo,
         -- Texto, não objeto: o Wingraph declara `obs_producao` como string.
         json_strip_nulls(json_build_object(
             'pedido_formularios', json_build_object(
@@ -248,12 +273,17 @@ itens_produto AS (
     JOIN resumo_item r ON r.distribuicao_id = i.distribuicao_referencia
     JOIN pedido_formularios form ON form.id = i.formulario_id
     LEFT JOIN escola_turmas t ON t.id = i.id_turma
+    LEFT JOIN bremen_itens bi ON bi.id_produto = r.id_produto
+    LEFT JOIN bremen_itens_categoria cat ON cat.id = bi.id_categoria
     LEFT JOIN unidades_item ui
         ON ui.pedido_item_carrinho_id = i.pedido_item_carrinho_id
        AND ui.id_turma IS NOT DISTINCT FROM i.id_turma
     LEFT JOIN precos_fechados pf
         ON pf.pedido_item_carrinho_id = i.pedido_item_carrinho_id
        AND pf.id_turma IS NOT DISTINCT FROM i.id_turma
+    LEFT JOIN fretes_item fi
+        ON fi.pedido_item_carrinho_id = i.pedido_item_carrinho_id
+       AND fi.id_turma IS NOT DISTINCT FROM i.id_turma
 ),
 
 -- Resposta de cada pergunta (de componente ou geral) nas especificações usadas.
@@ -321,7 +351,9 @@ SELECT json_strip_nulls(json_build_object(
                     'quantidade', ip.quantidade_total,
                     -- Com preço fechado, vai ele e a lista do ERP não é usada.
                     'usar_listapreco', CASE WHEN ip.valor_total_fechado IS NULL THEN 1 ELSE 0 END,
-                    'valor_total_final', ip.valor_total_fechado,
+                    -- Com preço fechado, o total da linha JÁ COM o frete.
+                    'valor_total_final', ip.valor_total_fechado + COALESCE(ip.valor_frete, 0),
+                    'valor_frete', ip.valor_frete,
                     'manter_estrutura_mod_produto', 1,
                     -- Um componente, um objeto, da especificação DELE. Chave nula
                     -- some no json_strip_nulls e o Bremen completa pelo modelo
