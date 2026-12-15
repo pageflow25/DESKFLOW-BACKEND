@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.4.0](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.3.2...v2.4.0) (2026-12-15)
+
+
+### Funcionalidades
+
+* **pcp:** baixa os arquivos da OP também do Blob privado ([5087f1b](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/5087f1be09f00eb4e0aa8657a5e46d93ffa2e7ca))
+
+
+### Correções
+
+* **sql:** corrigir agrupamento de cliente no orçamento para usar MAX … ([0733e21](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/0733e21d58b2ac599c1492fdd5370fec0e02e214))
+* **sql:** corrigir agrupamento de cliente no orçamento para usar MAX nas IDs ([63c8c7f](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/63c8c7fad67c12b41d6dc2539092666efd67c878))
+
 ## [2.3.2](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.3.1...v2.3.2) (2026-12-08)
 
 
