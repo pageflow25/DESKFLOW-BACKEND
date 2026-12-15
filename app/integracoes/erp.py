@@ -37,6 +37,7 @@ from ..utils.conversao import inteiro_positivo
 logger = logging.getLogger(__name__)
 
 CAMINHO_CLIENTE = "/api/v1/cliente"
+CAMINHO_PRE_CLIENTE = "/api/v1/cliente/pre-cliente"
 CAMINHO_CARACTERISTICAS_PRODUTO = "/api/v1/caracteristicasproduto"
 CAMINHO_ORCAMENTO = "/api/v1/orcamento"
 CAMINHO_PROPOSTA = "/api/v1/proposta"
@@ -411,6 +412,12 @@ class ErpClient:
     def criar_cliente(self, cliente: dict) -> httpx.Response:
         """POST /api/v1/cliente. Escrita NÃO idempotente."""
         return self.post(CAMINHO_CLIENTE, self._envelope(cliente))
+
+    def criar_pre_cliente(self, cliente: dict) -> httpx.Response:
+        """POST /api/v1/cliente/pre-cliente. Escrita NÃO idempotente. Cadastro
+        simplificado (nome, documento, contato e UF) que o ERP aceita para orçar;
+        tem de ser completado pelo PATCH antes de aprovar proposta."""
+        return self.post(CAMINHO_PRE_CLIENTE, self._envelope(cliente))
 
     def atualizar_cliente(self, cliente: dict) -> httpx.Response:
         """PATCH /api/v1/cliente. O corpo precisa ser a estrutura COMPLETA, com

@@ -16,7 +16,9 @@ from app.fila.catalogo import CODIGOS_OBRIGATORIOS, Catalogo, Tipo
 from app.fila.modelos import Desfecho, Estado, ItemReivindicado
 from app.fila.motor import Motor
 from app.fila.registry import Registry, registry_padrao
-from app.controllers import HandlerClienteAtualizar, HandlerClienteConsultar, HandlerClienteCriar
+from app.controllers import (
+    HandlerClienteAtualizar, HandlerClienteConsultar, HandlerClienteCriar, HandlerClientePreCadastro,
+)
 from app.controllers.payload_invalido import PayloadInvalido
 from tests.apoio import MotorFalso, configuracao
 
@@ -348,6 +350,52 @@ class TestAtualizar(unittest.TestCase):
         self.assertIs(desfecho.estado, Estado.CONCLUIDO)
 
 
+class TestPreCadastro(unittest.TestCase):
+    """Pré-cliente: mesmo regime do `cliente.criar`, outro caminho da API."""
+
+    CORPO = {"nome": "Escola Teste", "cnpj": DOCUMENTO,
+             "contato": [{"telefones": [{"fone": "11988887777"}]}], "endereco": [{"uf": "SP"}]}
+
+    def _payload(self):
+        return {"cliente": dict(self.CORPO), "tipo_cliente": 2, "documento": DOCUMENTO}
+
+    def test_envia_o_corpo_ao_pre_cliente_com_envelope(self):
+        roteador, vistos = _roteador(POST=httpx.Response(
+            200, json={"success": True, "code": 200, "data": {"id_cliente": 4243}}))
+        handler = HandlerClientePreCadastro(_erp(roteador))
+
+        desfecho, preparo = _executar(handler, _item(self._payload(), tipo="cliente.pre_cadastro"))
+
+        import json
+        corpo = json.loads(vistos[0].content)
+        self.assertEqual(vistos[0].url.path, "/api/v1/cliente/pre-cliente")
+        self.assertEqual(corpo, {"identifier": "PageFlow", "data": self.CORPO})
+        self.assertIs(desfecho.estado, Estado.CONCLUIDO)
+        self.assertEqual(desfecho.resultado["id_cliente"], 4243)
+        self.assertEqual(preparo.payload_enviado["caminho"], "/api/v1/cliente/pre-cliente")
+
+    def test_sem_documento_nao_chega_ao_erp(self):
+        roteador, vistos = _roteador()
+        handler = HandlerClientePreCadastro(_erp(roteador))
+
+        bruto = handler.preparar(None, _item({"cliente": {"nome": "X"}}, tipo="cliente.pre_cadastro")).chamar()
+
+        self.assertIsInstance(bruto, PayloadInvalido)
+        self.assertEqual(vistos, [])
+
+    def test_sucesso_sem_id_e_incerto_e_a_verificacao_resolve(self):
+        roteador, _ = _roteador(
+            POST=httpx.Response(200, json={"success": True, "data": {}}),
+            GET=httpx.Response(200, json={"success": True, "data": [CLIENTE_ERP]}),
+        )
+        handler = HandlerClientePreCadastro(_erp(roteador))
+        item = _item(self._payload(), tipo="cliente.pre_cadastro")
+
+        desfecho, _ = _executar(handler, item)
+        self.assertIs(desfecho.estado, Estado.INCERTO)
+        self.assertEqual(handler.verificar(None, item).resultado["id_cliente"], 4242)
+
+
 class TestRegistry(unittest.TestCase):
     def test_registry_padrao_resolve_os_tres_tipos_de_cliente(self):
         roteador, _ = _roteador()
@@ -355,6 +403,7 @@ class TestRegistry(unittest.TestCase):
 
         self.assertIsInstance(registry.obter("cliente.consultar"), HandlerClienteConsultar)
         self.assertIsInstance(registry.obter("cliente.criar"), HandlerClienteCriar)
+        self.assertIsInstance(registry.obter("cliente.pre_cadastro"), HandlerClientePreCadastro)
         self.assertIsInstance(registry.obter("cliente.atualizar"), HandlerClienteAtualizar)
         self.assertIsNone(registry.obter("vendedor.listar_pagina"),
                           "tipo sem endpoint confirmado não pode ter handler")
