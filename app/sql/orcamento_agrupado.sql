@@ -338,9 +338,9 @@ tarefas AS (
 
 SELECT json_strip_nulls(json_build_object(
     'data', json_build_object(
-        'id_cliente', p.id_cliente,
-        'id_vendedor', p.id_vendedor,
-        'id_forma_pagamento', p.id_forma_pagamento,
+        'id_cliente', MAX(p.id_cliente),
+        'id_vendedor', MAX(p.id_vendedor),
+        'id_forma_pagamento', MAX(p.id_forma_pagamento),
         'itens', COALESCE(
             json_agg(
                 json_build_object(
@@ -430,5 +430,4 @@ SELECT json_strip_nulls(json_build_object(
     )
 )) AS payload
 FROM itens_produto ip
-CROSS JOIN parametros p
-GROUP BY p.id_cliente, p.id_vendedor, p.id_forma_pagamento;
+CROSS JOIN parametros p;
