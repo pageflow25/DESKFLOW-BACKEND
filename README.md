@@ -328,7 +328,8 @@ O pool do banco se ajusta sozinho (`DB_POOL_SIZE=0`).
 | `FILA_REAPER_SEGUNDOS` / `FILA_HEARTBEAT_SEGUNDOS` | `30` / `30` | intervalo do reaper e do heartbeat |
 | `FILA_BACKOFF_SINCRONO_BASE` / `FILA_BACKOFF_SINCRONO_TETO` | `2` / `8` | backoff da classe síncrona (s) |
 | `FILA_BACKOFF_ASSINCRONO_BASE` / `FILA_BACKOFF_ASSINCRONO_TETO` | `15` / `900` | backoff da classe assíncrona (s) |
-| `BLOB_READ_WRITE_TOKEN` | vazio | token do Vercel Blob, para baixar os arquivos |
+| `BLOB_READ_WRITE_TOKEN` | vazio | token do Vercel Blob público, para baixar os arquivos |
+| `BLOB_PRIVADO_READ_WRITE_TOKEN` | vazio | token do Vercel Blob privado (PDFs de pedido novos); só vai para o host desse store. Vazio: arquivo privado falha com erro claro, sem repetir |
 | `DOWNLOAD_BASE_PATH` | vazio | pasta de produção; vazio desliga o download |
 | `DOWNLOAD_TIMEOUT` | `120` | timeout de cada arquivo (s) |
 | `DOWNLOAD_TENTATIVAS` | `3` | tentativas por arquivo |

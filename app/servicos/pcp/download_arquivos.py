@@ -43,6 +43,16 @@ import httpx
 logger = logging.getLogger(__name__)
 
 HOST_VERCEL_BLOB = "public.blob.vercel-storage.com"
+# Store privado: o host é "<store_id>.private.blob.vercel-storage.com" e só
+# abre com o token desse store. Sem token, o Blob responde 403.
+SUFIXO_BLOB_PRIVADO = ".private.blob.vercel-storage.com"
+
+
+def store_id_do_token(token: str) -> str:
+    """O token read-write tem o formato vercel_blob_rw_<store_id>_<segredo>;
+    o host do store é o store_id em minúsculas."""
+    partes = (token or "").split("_")
+    return partes[3].lower() if len(partes) > 4 and partes[3] else ""
 
 # O nome do arquivo vem do SQL com extensão fixa (".pdf"), mas o conteúdo é o
 # que a URL devolver: na integração o design da capa costuma ser PNG/JPG (a
@@ -145,6 +155,9 @@ def dentro_da_base(base: str, caminho: str) -> bool:
 class BaixadorArquivos:
     def __init__(self, settings, http: Optional[httpx.Client] = None, dormir: Callable[[float], None] = time.sleep):
         self._token_blob = settings.BLOB_READ_WRITE_TOKEN
+        self._token_blob_privado = settings.BLOB_PRIVADO_READ_WRITE_TOKEN
+        store_privado = store_id_do_token(self._token_blob_privado)
+        self._host_blob_privado = store_privado + SUFIXO_BLOB_PRIVADO if store_privado else ""
         self._tentativas = max(1, settings.DOWNLOAD_TENTATIVAS)
         self._http = http or httpx.Client(timeout=settings.DOWNLOAD_TIMEOUT, follow_redirects=True)
         self._dormir = dormir
@@ -154,7 +167,14 @@ class BaixadorArquivos:
         if partes.scheme not in ("http", "https") or not partes.hostname:
             raise ValueError(f"URL de download inválida: {url!r}")
         host = partes.hostname.lower()
-        # O token do Blob só vai para o próprio Blob, nunca para outro host.
+        # Cada token só vai para o próprio store, nunca para outro host.
+        if host.endswith(SUFIXO_BLOB_PRIVADO):
+            if not self._host_blob_privado or host != self._host_blob_privado:
+                # Falha na hora, sem repetir: sem o token certo o Blob só devolve 403.
+                raise ValueError(
+                    f"arquivo no Blob privado ({host}) sem BLOB_PRIVADO_READ_WRITE_TOKEN desse store"
+                )
+            return {"Authorization": f"Bearer {self._token_blob_privado}"}
         if self._token_blob and (host == HOST_VERCEL_BLOB or host.endswith("." + HOST_VERCEL_BLOB)):
             return {"Authorization": f"Bearer {self._token_blob}"}
         return {}

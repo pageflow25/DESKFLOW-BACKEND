@@ -94,6 +94,8 @@ class Settings(BaseSettings):
 
     # Download dos arquivos da OP.
     BLOB_READ_WRITE_TOKEN: str = ""
+    # Store privado (PDFs de pedido novos). Vazio: URL privada falha com mensagem clara.
+    BLOB_PRIVADO_READ_WRITE_TOKEN: str = ""
     DOWNLOAD_BASE_PATH: str = ""
     DOWNLOAD_TIMEOUT: float = 120.0
     DOWNLOAD_TENTATIVAS: int = 3

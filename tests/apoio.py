@@ -20,6 +20,7 @@ def configuracao(**sobrescritas):
         ERP_MAX_CONEXOES=6,
         ERP_CONEXOES_RESERVADAS_SINCRONO=2,
         BLOB_READ_WRITE_TOKEN="blob-token",
+        BLOB_PRIVADO_READ_WRITE_TOKEN="vercel_blob_rw_StoreAbc123_segredo",
         DOWNLOAD_BASE_PATH="",
         DOWNLOAD_TIMEOUT=5,
         DOWNLOAD_TENTATIVAS=2,
