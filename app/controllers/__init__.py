@@ -27,6 +27,7 @@ from .clientes.atualizar import HandlerClienteAtualizar
 from .clientes.consultar import HandlerClienteConsultar
 from .clientes.criar import HandlerClienteCriar
 from .clientes.planilha import HandlerClientePlanilhaLinha
+from .clientes.pre_cadastro import HandlerClientePreCadastro
 from .clientes.sincronizar_pagina import HandlerClienteSincronizarPagina
 from .pcp.aprovacao_enviar import HandlerPcpAprovacaoEnviar
 from .pcp.download_arquivos import HandlerPcpDownloadArquivos
@@ -53,6 +54,8 @@ def registrar_erp_wingraph(registry, erp, *, baixador=None, pasta_download: str 
     handlers = [
         HandlerClienteConsultar(erp),
         HandlerClienteCriar(erp),
+        # Cadastro rápido do comercial do PageFlow (pré-cliente do ERP).
+        HandlerClientePreCadastro(erp),
         HandlerClienteAtualizar(erp),
         HandlerClientePlanilhaLinha(erp),
         HandlerClienteSincronizarPagina(erp),
@@ -78,6 +81,7 @@ __all__ = [
     "HandlerClienteConsultar",
     "HandlerClienteCriar",
     "HandlerClientePlanilhaLinha",
+    "HandlerClientePreCadastro",
     "HandlerClienteSincronizarPagina",
     "HandlerPcpAprovacaoEnviar",
     "HandlerPcpDownloadArquivos",
