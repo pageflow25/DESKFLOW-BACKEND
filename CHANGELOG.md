@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.5.0](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.4.0...v2.5.0) (2026-12-18)
+
+
+### Funcionalidades
+
+* **clientes:** handler do pré-cliente (cliente.pre_cadastro) ([e3f536f](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/e3f536fc9a553b6ffe37b4db6b62311b2ed1006a))
+* **clientes:** handler do pré-cliente (cliente.pre_cadastro) ([1171df2](https://github.com/pageflow25/DESKFLOW-BACKEND/commit/1171df2e825274136be1a40b057458d6aede0253))
+
 ## [2.4.0](https://github.com/pageflow25/DESKFLOW-BACKEND/compare/v2.3.2...v2.4.0) (2026-12-15)
 
 
