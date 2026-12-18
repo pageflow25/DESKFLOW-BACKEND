@@ -46,6 +46,7 @@ Cada `tipo_codigo` tem um controller em `app/controllers/`:
 | `cliente.consultar` | `GET /api/v1/cliente` | sim |
 | `cliente.criar` | `POST /api/v1/cliente` | não |
 | `cliente.atualizar` | `PATCH /api/v1/cliente` | não |
+| `cliente.pre_cadastro` | `POST /api/v1/cliente/pre-cliente` — cadastro rápido do comercial do PageFlow (nome, documento, contato e UF); completado depois por `cliente.atualizar` | não |
 | `cliente.planilha_linha` | delega a `cliente.criar` ou `cliente.atualizar` | não |
 | `cliente.sincronizar_pagina` | `GET /api/v1/cliente?page=` | sim |
 | `produto.importar` | `GET /api/v1/caracteristicasproduto` | sim |

@@ -104,6 +104,8 @@ class TestEscalonador(TesteDeFila):
             "cliente.consultar",
             "cliente.criar",
             "cliente.planilha_linha",
+            # Cadastro rápido do comercial do PageFlow (pré-cliente do ERP).
+            "cliente.pre_cadastro",
             "cliente.sincronizar_pagina",
             "pcp.aprovacao.enviar",
             "pcp.orcamento.enviar",
